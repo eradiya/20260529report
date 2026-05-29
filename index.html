@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 제안서 생성기</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f0f2f5; color: #1a1a2e; min-height: 100vh; }
+    header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); color: white; padding: 24px 40px; display: flex; align-items: center; gap: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.2); }
+    header h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.5px; }
+    header span.badge { background: #e94560; color: white; font-size: 0.65rem; padding: 2px 8px; border-radius: 99px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; align-self: flex-end; margin-bottom: 3px; }
+    .model-tag { background: #e8f0fe; color: #1a73e8; font-size: 0.72rem; padding: 2px 8px; border-radius: 99px; font-weight: 600; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 32px 20px; }
+    .api-card { background: white; border-radius: 12px; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 6px rgba(0,0,0,0.07); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .api-card label { font-size: 0.9rem; font-weight: 600; color: #444; white-space: nowrap; }
+    .api-key-wrapper { flex: 1; min-width: 240px; position: relative; }
+    .api-key-wrapper input { width: 100%; padding: 10px 40px 10px 14px; border: 1.5px solid #ddd; border-radius: 8px; font-size: 0.9rem; font-family: monospace; outline: none; transition: border-color 0.2s; }
+    .api-key-wrapper input:focus { border-color: #0f3460; }
+    .toggle-vis { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; font-size: 1.1rem; color: #888; }
+    .api-status { font-size: 0.8rem; padding: 4px 12px; border-radius: 99px; font-weight: 600; }
+    .api-status.set { background: #d4edda; color: #155724; }
+    .api-status.unset { background: #f8d7da; color: #721c24; }
+    .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 768px) { .main-grid { grid-template-columns: 1fr; } }
+    .card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 1px 6px rgba(0,0,0,0.07); }
+    .card h2 { font-size: 1rem; font-weight: 700; margin-bottom: 6px; color: #0f3460; }
+    .card p.desc { font-size: 0.82rem; color: #888; margin-bottom: 14px; }
+    textarea { width: 100%; height: 340px; padding: 14px; border: 1.5px solid #ddd; border-radius: 8px; font-size: 0.88rem; line-height: 1.6; resize: vertical; outline: none; font-family: inherit; transition: border-color 0.2s; }
+    textarea:focus { border-color: #0f3460; }
+    .instruction-card { background: white; border-radius: 12px; padding: 20px 24px; margin-bottom: 20px; box-shadow: 0 1px 6px rgba(0,0,0,0.07); }
+    .instruction-card h2 { font-size: 1rem; font-weight: 700; color: #0f3460; margin-bottom: 10px; }
+    .instruction-card textarea { height: 100px; }
+    .btn-generate { display: block; width: 100%; padding: 16px; background: linear-gradient(135deg, #e94560, #c62a47); color: white; border: none; border-radius: 10px; font-size: 1.05rem; font-weight: 700; cursor: pointer; transition: opacity 0.2s, transform 0.1s; margin-bottom: 20px; }
+    .btn-generate:hover { opacity: 0.92; }
+    .btn-generate:active { transform: scale(0.99); }
+    .btn-generate:disabled { background: #ccc; cursor: not-allowed; }
+    .result-section { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 1px 6px rgba(0,0,0,0.07); display: none; }
+    .result-section.visible { display: block; }
+    .result-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .result-header h2 { font-size: 1rem; font-weight: 700; color: #0f3460; }
+    .btn-copy { background: #0f3460; color: white; border: none; padding: 7px 16px; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+    .btn-copy:hover { opacity: 0.85; }
+    .result-content { background: #f8f9fa; border-radius: 8px; padding: 20px; font-size: 0.9rem; line-height: 1.8; white-space: pre-wrap; word-break: break-word; border-left: 4px solid #e94560; min-height: 100px; }
+    .loading-wrap { text-align: center; padding: 40px; display: none; }
+    .loading-wrap.visible { display: block; }
+    .spinner { width: 44px; height: 44px; border: 4px solid #eee; border-top-color: #e94560; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 16px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { color: #888; font-size: 0.9rem; }
+    .error-box { background: #fff3f3; border: 1.5px solid #ffcdd2; border-radius: 8px; padding: 14px 18px; color: #c62828; font-size: 0.88rem; margin-bottom: 16px; display: none; }
+    .error-box.visible { display: block; }
+    .char-count { text-align: right; font-size: 0.75rem; color: #aaa; margin-top: 4px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>✦ AI 제안서 생성기</h1>
+  <span class="badge">Beta</span>
+  <span class="model-tag" style="margin-left:auto;">gemini-2.5-flash-preview</span>
+</header>
+
+<div class="container">
+
+  <div class="api-card">
+    <label>🔑 Gemini API Key</label>
+    <div class="api-key-wrapper">
+      <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off" />
+      <button class="toggle-vis" onclick="toggleApiVis()" title="보기/숨기기">👁</button>
+    </div>
+    <span id="apiStatus" class="api-status unset">미입력</span>
+  </div>
+
+  <div class="main-grid">
+    <div class="card">
+      <h2>📄 제안서 양식 (참고용)</h2>
+      <p class="desc">작성된 제안서 또는 양식을 그대로 붙여넣으세요. AI가 이 양식의 구조와 스타일을 참고합니다.</p>
+      <textarea id="templateText" placeholder="여기에 기존 제안서 양식을 붙여넣으세요.
+
+예시:
+─────────────────────────
+[프로젝트명] OO 시스템 구축 제안
+[제안사]  (주)OOOO
+[제안일]  2024년 X월 X일
+
+1. 사업 개요
+   ...
+2. 제안 배경 및 목적
+   ...
+─────────────────────────"></textarea>
+      <div class="char-count" id="templateCount">0자</div>
+    </div>
+
+    <div class="card">
+      <h2>📝 새 제안서 요건</h2>
+      <p class="desc">생성할 제안서의 주제, 대상, 특이사항 등을 자세히 적어주세요.</p>
+      <textarea id="requirementsText" placeholder="예시:
+
+- 프로젝트명: 스마트 물류 창고 자동화 시스템
+- 제안 대상: ㈜한국물류
+- 사업 목적: 기존 수작업 입출고를 AI 기반 자동화로 전환
+- 주요 기술: 로봇 피킹, 비전 AI, IoT 센서
+- 예산 규모: 5억 원
+- 납기: 2025년 12월
+- 특이사항: 기존 WMS와 연동 필수, 24시간 무중단 운영 요구"></textarea>
+      <div class="char-count" id="requirementsCount">0자</div>
+    </div>
+  </div>
+
+  <div class="instruction-card" style="margin-top:20px;">
+    <h2>⚙️ 추가 지시사항 <span style="font-size:0.8rem;font-weight:400;color:#aaa;">(선택)</span></h2>
+    <textarea id="instructionsText" placeholder="예: 문체는 격식체로, 분량은 A4 3페이지 분량으로, 표와 목록을 적극 활용해주세요."></textarea>
+  </div>
+
+  <div class="error-box" id="errorBox"></div>
+
+  <button class="btn-generate" id="generateBtn" onclick="generateProposal()">
+    🚀 제안서 생성하기
+  </button>
+
+  <div class="loading-wrap" id="loadingWrap">
+    <div class="spinner"></div>
+    <p class="loading-text">Gemini가 제안서를 작성 중입니다...</p>
+  </div>
+
+  <div class="result-section" id="resultSection">
+    <div class="result-header">
+      <h2>✅ 생성된 제안서</h2>
+      <button class="btn-copy" onclick="copyResult()">📋 복사</button>
+    </div>
+    <div class="result-content" id="resultContent"></div>
+  </div>
+
+</div>
+
+<script>
+  const apiKeyInput = document.getElementById('apiKey');
+  const apiStatus = document.getElementById('apiStatus');
+  const templateText = document.getElementById('templateText');
+  const requirementsText = document.getElementById('requirementsText');
+  const instructionsText = document.getElementById('instructionsText');
+  const generateBtn = document.getElementById('generateBtn');
+  const loadingWrap = document.getElementById('loadingWrap');
+  const resultSection = document.getElementById('resultSection');
+  const resultContent = document.getElementById('resultContent');
+  const errorBox = document.getElementById('errorBox');
+
+  apiKeyInput.addEventListener('input', () => {
+    const val = apiKeyInput.value.trim();
+    sessionStorage.setItem('gemini_api_key', val);
+    updateApiStatus(val);
+  });
+
+  const savedKey = sessionStorage.getItem('gemini_api_key');
+  if (savedKey) {
+    apiKeyInput.value = savedKey;
+    updateApiStatus(savedKey);
+  }
+
+  function updateApiStatus(val) {
+    if (val.length > 8) {
+      apiStatus.textContent = '입력됨';
+      apiStatus.className = 'api-status set';
+    } else {
+      apiStatus.textContent = '미입력';
+      apiStatus.className = 'api-status unset';
+    }
+  }
+
+  function toggleApiVis() {
+    apiKeyInput.type = apiKeyInput.type === 'password' ? 'text' : 'password';
+  }
+
+  function updateCount(el, countId) {
+    document.getElementById(countId).textContent = el.value.length.toLocaleString() + '자';
+  }
+  templateText.addEventListener('input', () => updateCount(templateText, 'templateCount'));
+  requirementsText.addEventListener('input', () => updateCount(requirementsText, 'requirementsCount'));
+
+  async function generateProposal() {
+    const apiKey = apiKeyInput.value.trim();
+    const template = templateText.value.trim();
+    const requirements = requirementsText.value.trim();
+    const instructions = instructionsText.value.trim();
+
+    if (!apiKey) return showError('Gemini API Key를 입력해주세요.');
+    if (!template) return showError('제안서 양식(참고용)을 입력해주세요.');
+    if (!requirements) return showError('새 제안서 요건을 입력해주세요.');
+
+    hideError();
+    setLoading(true);
+
+    const prompt = buildPrompt(template, requirements, instructions);
+
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.7, maxOutputTokens: 8192 }
+          })
+        }
+      );
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error?.message || `API 오류 (${res.status})`);
+
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) throw new Error('응답에서 텍스트를 추출할 수 없습니다.');
+
+      showResult(text);
+    } catch (err) {
+      showError('오류: ' + err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function buildPrompt(template, requirements, instructions) {
+    let prompt = `당신은 전문 제안서 작성 전문가입니다. 아래 제공된 [참고 제안서 양식]의 구조, 형식, 문체, 목차 구성 방식을 충실히 따르면서, [새 제안서 요건]에 맞는 완성된 제안서를 작성해주세요.\n\n## 참고 제안서 양식\n\`\`\`\n${template}\n\`\`\`\n\n## 새 제안서 요건\n${requirements}\n`;
+    if (instructions) prompt += `\n## 추가 지시사항\n${instructions}\n`;
+    prompt += `\n## 작성 지침\n- 참고 양식의 섹션 구조와 형식을 최대한 유지하세요.\n- 내용은 새 요건에 맞게 완전히 새로 작성하세요.\n- 실제 제안서처럼 구체적이고 전문적으로 작성하세요.\n- 마크다운이 아닌 일반 텍스트 형식으로 작성하세요 (단, 구분선, 들여쓰기 등 원본 양식의 서식은 유지).\n\n이제 완성된 제안서를 작성해주세요:`;
+    return prompt;
+  }
+
+  function setLoading(on) {
+    generateBtn.disabled = on;
+    generateBtn.textContent = on ? '⏳ 생성 중...' : '🚀 제안서 생성하기';
+    loadingWrap.className = on ? 'loading-wrap visible' : 'loading-wrap';
+    if (on) resultSection.className = 'result-section';
+  }
+
+  function showResult(text) {
+    resultContent.textContent = text;
+    resultSection.className = 'result-section visible';
+    resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function showError(msg) {
+    errorBox.textContent = msg;
+    errorBox.className = 'error-box visible';
+  }
+
+  function hideError() {
+    errorBox.className = 'error-box';
+  }
+
+  function copyResult() {
+    navigator.clipboard.writeText(resultContent.textContent).then(() => {
+      const btn = document.querySelector('.btn-copy');
+      btn.textContent = '✅ 복사됨!';
+      setTimeout(() => { btn.textContent = '📋 복사'; }, 2000);
+    });
+  }
+</script>
+
+</body>
+</html>
